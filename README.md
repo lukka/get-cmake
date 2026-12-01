@@ -31,6 +31,7 @@ The desired version can be specified using [semantic versioning ranges](https://
 There are two kind of caches:
 - The cloud based [GitHub cache](https://www.npmjs.com/package/@actions/cache). Enabled by default, it can be disabled using the input `useCloudCache:false`. 
 - The local self-hosted runner cache, stored locally using [tool-cache](https://www.npmjs.com/package/@actions/tool-cache). Disabled by default, it can enabled with the input `useLocalCache:true`. 
+  CMake nightly builds bypass the local cache to avoid accumulating entries on persistent runners.
 
 
 Steps of `get-cmake`:
