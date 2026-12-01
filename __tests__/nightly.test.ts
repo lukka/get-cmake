@@ -151,6 +151,21 @@ test('nightly uses existing caches, refreshes changed builds and preserves Ninja
         (catalog.ninjaCatalog as shared.CatalogType)['1.11.1']['linux']);
 });
 
+test('nightly does not persist installations in the local tool cache', async () => {
+    jest.spyOn(shared, 'getArchitecturePlatform').mockReturnValue('linux');
+    process.env.RUNNER_TEMP = tmpDir;
+    const find = jest.spyOn(tools, 'find').mockReturnValue('');
+    const cacheDir = jest.spyOn(tools, 'cacheDir');
+    const downloadTools = jest.spyOn(ToolsGetter.prototype as any, 'downloadTools').mockResolvedValue(undefined);
+    jest.spyOn(ToolsGetter.prototype as any, 'addToolsToPath').mockResolvedValue(undefined);
+
+    await new ToolsGetter('nightly', '1.11.1', false, true).run();
+
+    expect(find).not.toBeCalled();
+    expect(cacheDir).not.toBeCalled();
+    expect(downloadTools).toBeCalledTimes(1);
+});
+
 test('does not consult caches or install tools when nightly verification metadata is missing', async () => {
     jest.spyOn(shared, 'getArchitecturePlatform').mockReturnValue('linux');
     const get = jest.spyOn(ToolsGetter.prototype as any, 'get');

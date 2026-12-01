@@ -50,6 +50,8 @@ class ToolsGetter {
         this.requestedNinjaVersion = ninjaOverride || ToolsGetter.NinjaDefaultVersion;
         core.info(`cmake version:${this.requestedCMakeVersion}`);
         core.info(`ninja version:${this.requestedNinjaVersion}`);
+        if (this.useLocalCache && this.requestedCMakeVersion === 'nightly')
+            core.info('Local caching is disabled for CMake nightly builds to prevent entries from accumulating on persistent runners.');
     }
     run() {
         return __awaiter(this, void 0, void 0, function* () {
@@ -124,6 +126,7 @@ class ToolsGetter {
             let cloudCacheHitKey = undefined;
             let localCacheHit = false;
             let localPath = undefined;
+            const useLocalCache = this.useLocalCache && this.requestedCMakeVersion !== 'nightly';
             // A cache hit skips downloadTools() altogether, hence the verification it performs
             // would be bypassed: refuse an unverifiable package before any cache is looked up.
             const cmakeSha256 = ToolsGetter.getExpectedSha256(cmakePackage, 'CMake');
@@ -148,7 +151,7 @@ class ToolsGetter {
             finally {
                 core.endGroup();
             }
-            if (this.useLocalCache) {
+            if (useLocalCache) {
                 try {
                     core.startGroup(`Restoring from local GitHub runner cache using key '${cacheKey}'`);
                     localPath = tools.find(ToolsGetter.LocalCacheName, ToolsGetter.digestToVersion(keyDigest), process.platform);
@@ -198,7 +201,7 @@ class ToolsGetter {
                     core.endGroup();
                 }
             }
-            if (this.useLocalCache && !localCacheHit && localPath) {
+            if (useLocalCache && !localCacheHit && localPath) {
                 try {
                     core.startGroup(`Saving to local cache using key '${cacheKey}' from '${outPath}'`);
                     yield tools.cacheDir(localPath, ToolsGetter.LocalCacheName, ToolsGetter.digestToVersion(keyDigest), process.platform);

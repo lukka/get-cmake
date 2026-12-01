@@ -22,7 +22,7 @@ inputs:
     default: true
   useLocalCache:
     required: false
-    description: "Optional argument indicating whether to use the local cache on the GitHub runner file system. Suited for the self-hosted GitHub runners."
+    description: "Optional argument indicating whether to use the local cache on the GitHub runner file system. Suited for the self-hosted GitHub runners; CMake nightly builds bypass this cache."
     default: false
 
 outputs:
