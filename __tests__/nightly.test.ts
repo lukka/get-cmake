@@ -9,6 +9,10 @@ import * as catalog from '../src/releases-catalog';
 import * as shared from '../src/releases-collector';
 
 const baseUrl = 'https://cmake.org/files/dev/';
+const indexUrl = baseUrl;
+const olderManifest = 'cmake-4.3.20260101-g111111-files-v1.json';
+const manifestName = 'cmake-4.3.20260102-gabcdef-files-v1.json';
+let currentManifestName: string;
 const sha256 = 'a'.repeat(64);
 const platforms = [
     ['linux', 'linux-x86_64.tar.gz', 'bin/', '.tar.gz'],
@@ -27,19 +31,23 @@ let downloadTool: jest.SpyInstance;
 
 beforeEach(async () => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'cmake-nightly-test-'));
+    currentManifestName = manifestName;
     manifest = {
         files: platforms.map(([, suffix]) => ({
-            name: `cmake-4.3.20260101-gabcdef-${suffix}`, class: 'archive',
+            name: `cmake-4.3.20260102-gabcdef-${suffix}`, class: 'archive',
         })),
         hashFiles: [{
-            name: 'cmake-4.3.20260101-gabcdef-SHA-256.txt',
+            name: 'cmake-4.3.20260102-gabcdef-SHA-256.txt',
             algorithm: ['sha256', 'SHA-256'],
         }],
     };
     checksums = manifest.files.map(file => `${sha256}  ${file.name}`).join('\n');
     downloadTool = jest.spyOn(tools, 'downloadTool').mockImplementation(async (url: string) => {
         const downloaded = path.join(tmpDir, `download-${downloadTool.mock.calls.length}`);
-        if (url === baseUrl + 'cmake-latest-files-v1.json')
+        if (url === indexUrl)
+            await fs.writeFile(downloaded, `<a href="${olderManifest}">${olderManifest}</a>` +
+                `<a href="${currentManifestName}">${currentManifestName}</a>`);
+        else if (url === baseUrl + currentManifestName)
             await fs.writeFile(downloaded, JSON.stringify(manifest));
         else if (url === baseUrl + manifest.hashFiles[0]?.name)
             await fs.writeFile(downloaded, checksums);
@@ -55,14 +63,26 @@ afterEach(async () => {
 });
 
 test.each(platforms)('resolves nightly for %s with a published checksum', async (platform, suffix, binPath, dropSuffix) => {
-    const fileName = `cmake-4.3.20260101-gabcdef-${suffix}`;
+    const fileName = `cmake-4.3.20260102-gabcdef-${suffix}`;
     await expect(getNightlyCMakePackage(platform)).resolves.toEqual({
         url: baseUrl + fileName, fileName, binPath, dropSuffix, sha256,
     });
     expect(downloadTool.mock.calls.map(call => call[0])).toEqual([
-        baseUrl + 'cmake-latest-files-v1.json',
+        indexUrl,
+        baseUrl + manifestName,
         baseUrl + manifest.hashFiles[0].name,
     ]);
+    expect(await fs.readdir(tmpDir)).toEqual([]);
+});
+
+test('fails clearly when the nightly index has no file table', async () => {
+    downloadTool.mockImplementation(async () => {
+        const downloaded = path.join(tmpDir, 'index.html');
+        await fs.writeFile(downloaded, '<html></html>');
+        return downloaded;
+    });
+    await expect(getNightlyCMakePackage('linux')).rejects.toThrow(
+        'Cannot find a CMake nightly file table');
     expect(await fs.readdir(tmpDir)).toEqual([]);
 });
 
@@ -71,7 +91,7 @@ test('ignores installers and source archives', async () => {
         { name: 'cmake-installer-linux-x86_64.tar.gz', class: 'installer' },
         { name: 'cmake-4.3.20260101-gabcdef.tar.gz', class: 'archive' });
     expect((await getNightlyCMakePackage('linux')).fileName)
-        .toBe('cmake-4.3.20260101-gabcdef-linux-x86_64.tar.gz');
+        .toBe('cmake-4.3.20260102-gabcdef-linux-x86_64.tar.gz');
 });
 
 test('accepts uppercase hashes, binary checksum markers and CRLF', async () => {
@@ -82,13 +102,13 @@ test('accepts uppercase hashes, binary checksum markers and CRLF', async () => {
 test('fails clearly when a platform has no nightly archive', async () => {
     await expect(getNightlyCMakePackage('unsupported')).rejects.toThrow(
         "Cannot find CMake nightly for the 'unsupported' platform");
-    expect(downloadTool).toBeCalledTimes(1);
+    expect(downloadTool).toBeCalledTimes(2);
 });
 
 test('refuses nightly archives without a SHA-256 hash file', async () => {
     manifest.hashFiles = [];
     await expect(getNightlyCMakePackage('linux')).rejects.toThrow('SHA-256 checksum file not available');
-    expect(downloadTool).toBeCalledTimes(1);
+    expect(downloadTool).toBeCalledTimes(2);
 });
 
 test.each([
@@ -108,7 +128,7 @@ test.each(['archive', 'hash file'])('rejects unsafe %s names from the manifest',
     else
         manifest.hashFiles[0].name = 'https://example.com/checksums.txt';
     await expect(getNightlyCMakePackage('linux')).rejects.toThrow('Invalid CMake nightly file name');
-    expect(downloadTool).toBeCalledTimes(1);
+    expect(downloadTool).toBeCalledTimes(2);
 });
 
 test('propagates metadata download failures', async () => {
@@ -137,8 +157,12 @@ test('nightly uses existing caches, refreshes changed builds and preserves Ninja
     await getter.run();
     checksums = checksums.replace(new RegExp(sha256, 'g'), 'b'.repeat(64));
     await getter.run();
-    manifest.files[0].name = manifest.files[0].name.replace('20260101', '20260102');
-    checksums = `${'b'.repeat(64)}  ${manifest.files[0].name}`;
+    currentManifestName = currentManifestName.replace('20260102', '20260103');
+    manifest.files = manifest.files.map(file => ({
+        ...file, name: file.name.replace('20260102', '20260103'),
+    }));
+    manifest.hashFiles[0].name = manifest.hashFiles[0].name.replace('20260102', '20260103');
+    checksums = manifest.files.map(file => `${'b'.repeat(64)}  ${file.name}`).join('\n');
     await getter.run();
 
     const keys = restoreCache.mock.calls.map(call => call[1]);
