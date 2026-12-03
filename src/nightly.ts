@@ -3,6 +3,7 @@ import * as fs from 'fs/promises';
 import { CMakeFilters, PackageInfo } from './releases-collector';
 
 const nightlyBaseUrl = 'https://cmake.org/files/dev/';
+const nightlyManifestPattern = /cmake-(\d+)\.(\d+)\.(\d+)-g([0-9a-f]+)-files-v1\.json/gi;
 
 interface NightlyManifest {
   files: { name: string; class: string }[];
@@ -25,9 +26,26 @@ function nightlyUrl(fileName: string): string {
   return nightlyBaseUrl + fileName;
 }
 
+function latestNightlyManifestName(index: string): string {
+  const manifests = [...index.matchAll(nightlyManifestPattern)].map(match => ({
+    name: match[0],
+    version: match.slice(1, 4).map(Number),
+  }));
+  manifests.sort((a, b) =>
+    b.version[0] - a.version[0] ||
+    b.version[1] - a.version[1] ||
+    b.version[2] - a.version[2] ||
+    b.name.localeCompare(a.name));
+  if (manifests.length === 0)
+    throw new Error('Cannot find a CMake nightly file table.');
+  return manifests[0].name;
+}
+
 export async function getNightlyCMakePackage(platform: string): Promise<PackageInfo> {
+  const index = await downloadText(nightlyBaseUrl);
+  const manifestName = latestNightlyManifestName(index);
   const manifest: NightlyManifest = JSON.parse(
-    await downloadText(nightlyBaseUrl + 'cmake-latest-files-v1.json'));
+    await downloadText(nightlyUrl(manifestName)));
   for (const filter of CMakeFilters.allFilters) {
     if (filter.platform !== platform)
       continue;
