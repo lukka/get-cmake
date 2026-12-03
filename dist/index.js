@@ -481,7 +481,7 @@ const tools = __nccwpck_require__(27784);
 const fs = __nccwpck_require__(73292);
 const releases_collector_1 = __nccwpck_require__(26946);
 const nightlyBaseUrl = 'https://cmake.org/files/dev/';
-const nightlyManifestPattern = /cmake-(\d+)\.(\d+)\.(\d+)-g([0-9a-f]+)-files-v1\.json/gi;
+const nightlyArchivePattern = /cmake-(\d+)\.(\d+)\.(\d+)-g([0-9a-f]+)-([a-zA-Z0-9._+-]+(?:\.tar\.gz|\.zip))/gi;
 function downloadText(url) {
     return __awaiter(this, void 0, void 0, function* () {
         const downloaded = yield tools.downloadTool(url);
@@ -499,35 +499,33 @@ function nightlyUrl(fileName) {
     }
     return nightlyBaseUrl + fileName;
 }
-function latestNightlyManifestName(index) {
-    const manifests = [...index.matchAll(nightlyManifestPattern)].map(match => ({
+function latestNightlyArchives(index) {
+    const archives = [...index.matchAll(nightlyArchivePattern)].map(match => ({
         name: match[0],
         version: match.slice(1, 4).map(Number),
     }));
-    manifests.sort((a, b) => b.version[0] - a.version[0] ||
+    archives.sort((a, b) => b.version[0] - a.version[0] ||
         b.version[1] - a.version[1] ||
         b.version[2] - a.version[2] ||
         b.name.localeCompare(a.name));
-    if (manifests.length === 0)
-        throw new Error('Cannot find a CMake nightly file table.');
-    return manifests[0].name;
+    return archives;
 }
 function getNightlyCMakePackage(platform) {
+    var _a;
     return __awaiter(this, void 0, void 0, function* () {
         const index = yield downloadText(nightlyBaseUrl);
-        const manifestName = latestNightlyManifestName(index);
-        const manifest = JSON.parse(yield downloadText(nightlyUrl(manifestName)));
+        const archives = latestNightlyArchives(index);
         for (const filter of releases_collector_1.CMakeFilters.allFilters) {
             if (filter.platform !== platform)
                 continue;
-            const archive = manifest.files.find(file => file.class === 'archive' && file.name.endsWith(filter.suffix));
+            const archive = archives.find(file => file.name.endsWith(filter.suffix));
             if (!archive)
                 continue;
+            const versionPrefix = (_a = /^(cmake-\d+\.\d+\.\d+-g[0-9a-f]+)-/.exec(archive.name)) === null || _a === void 0 ? void 0 : _a[1];
+            if (!versionPrefix)
+                throw new Error(`Invalid CMake nightly file name: '${archive.name}'.`);
             const url = nightlyUrl(archive.name);
-            const hashFile = manifest.hashFiles.find(file => file.algorithm.includes('SHA-256'));
-            if (!hashFile)
-                throw new Error('SHA-256 checksum file not available for CMake nightly.');
-            const checksums = yield downloadText(nightlyUrl(hashFile.name));
+            const checksums = yield downloadText(nightlyUrl(`${versionPrefix}-SHA-256.txt`));
             const checksum = checksums.split(/\r?\n/).map(line => /^([0-9a-f]{64})[ \t]+\*?(.+)$/i.exec(line))
                 .find(match => (match === null || match === void 0 ? void 0 : match[2]) === archive.name);
             if (!checksum)
