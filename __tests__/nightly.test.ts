@@ -2,6 +2,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import * as cache from '@actions/cache';
+import * as core from '@actions/core';
 import * as tools from '@actions/tool-cache';
 import { getNightlyCMakePackage } from '../src/nightly';
 import { ToolsGetter } from '../src/get-cmake';
@@ -25,29 +26,34 @@ let checksums: string;
 let checksumFileAvailable: boolean;
 let downloadTool: jest.SpyInstance;
 
-function setNightlyVersion(version: string): void {
+function setNightlyVersion(version: string, publishChecksum = true): void {
     nightlyVersion = version;
     const archiveNames = platforms.map(([, suffix]) => `cmake-${version}-${suffix}`);
     const previousArchive = `cmake-4.3.20260101-g111111-${platforms[0][1]}`;
-    nightlyIndex = [previousArchive, ...archiveNames]
+    const listedFiles = [previousArchive, ...archiveNames];
+    if (publishChecksum)
+        listedFiles.push(`cmake-${version}-SHA-256.txt`);
+    nightlyIndex = listedFiles
         .map(name => `<a href="${name}">${name}</a>`).join('\n');
     checksums = archiveNames.map(name => `${sha256}  ${name}`).join('\n');
+    checksumFileAvailable = publishChecksum;
+}
+
+async function downloadMetadata(url: string): Promise<string> {
+    const downloaded = path.join(tmpDir, `download-${downloadTool.mock.calls.length}`);
+    if (url === indexUrl)
+        await fs.writeFile(downloaded, nightlyIndex);
+    else if (url === baseUrl + `cmake-${nightlyVersion}-SHA-256.txt` && checksumFileAvailable)
+        await fs.writeFile(downloaded, checksums);
+    else
+        throw new Error('Unexpected HTTP response: 404');
+    return downloaded;
 }
 
 beforeEach(async () => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'cmake-nightly-test-'));
     setNightlyVersion('4.3.20260102-gabcdef');
-    checksumFileAvailable = true;
-    downloadTool = jest.spyOn(tools, 'downloadTool').mockImplementation(async (url: string) => {
-        const downloaded = path.join(tmpDir, `download-${downloadTool.mock.calls.length}`);
-        if (url === indexUrl)
-            await fs.writeFile(downloaded, nightlyIndex);
-        else if (url === baseUrl + `cmake-${nightlyVersion}-SHA-256.txt` && checksumFileAvailable)
-            await fs.writeFile(downloaded, checksums);
-        else
-            throw new Error('Unexpected HTTP response: 404');
-        return downloaded;
-    });
+    downloadTool = jest.spyOn(tools, 'downloadTool').mockImplementation(downloadMetadata);
 });
 
 afterEach(async () => {
@@ -85,9 +91,19 @@ test('fails clearly when a platform has no nightly archive', async () => {
     expect(downloadTool).toBeCalledTimes(1);
 });
 
-test('refuses nightly archives without a SHA-256 hash file', async () => {
+test('requires opt-in when Kitware does not list a checksum and never requests a guessed URL', async () => {
+    setNightlyVersion(nightlyVersion, false);
+    const fileName = `cmake-${nightlyVersion}-linux-x86_64.tar.gz`;
+    await expect(getNightlyCMakePackage('linux')).rejects.toThrow('Set allowUnverifiedNightly: true');
+    await expect(getNightlyCMakePackage('linux', true)).resolves.toStrictEqual({
+        url: baseUrl + fileName, fileName, binPath: 'bin/', dropSuffix: '.tar.gz',
+    });
+    expect(downloadTool.mock.calls).toEqual([[indexUrl], [indexUrl]]);
+});
+
+test('does not bypass an advertised checksum file that returns 404, even with opt-in', async () => {
     checksumFileAvailable = false;
-    await expect(getNightlyCMakePackage('linux')).rejects.toThrow('Unexpected HTTP response: 404');
+    await expect(getNightlyCMakePackage('linux', true)).rejects.toThrow('Unexpected HTTP response: 404');
     expect(downloadTool).toBeCalledTimes(2);
 });
 
@@ -98,13 +114,14 @@ test.each([
     `${sha256}  cmake-4.3.20260102-gabcdef-linux-x86_64.tar.gz.extra`,
 ])('refuses missing, malformed or mismatched checksums (%s)', async (text) => {
     checksums = text;
-    await expect(getNightlyCMakePackage('linux')).rejects.toThrow('SHA-256 checksum not available');
+    await expect(getNightlyCMakePackage('linux', true)).rejects.toThrow('SHA-256 checksum not available');
     expect(await fs.readdir(tmpDir)).toEqual([]);
 });
 
-test('uses validated file names from the nightly index', async () => {
+test('ignores archive links outside the nightly directory', async () => {
     const fileName = `cmake-${nightlyVersion}-linux-x86_64.tar.gz`;
-    nightlyIndex = `<a href="https://example.com/${fileName}">${fileName}</a>`;
+    const newerFile = 'cmake-4.3.20260103-gabcdef-linux-x86_64.tar.gz';
+    nightlyIndex += `\n<a href="https://example.com/${newerFile}">${newerFile}</a>`;
     await expect(getNightlyCMakePackage('linux')).resolves.toMatchObject({
         url: baseUrl + fileName,
     });
@@ -173,9 +190,46 @@ test('nightly does not persist installations in the local tool cache', async () 
 test('does not consult caches or install tools when nightly verification metadata is missing', async () => {
     jest.spyOn(shared, 'getArchitecturePlatform').mockReturnValue('linux');
     const get = jest.spyOn(ToolsGetter.prototype as any, 'get');
-    checksums = '';
+    setNightlyVersion(nightlyVersion, false);
     await expect(new ToolsGetter('nightly').run()).rejects.toThrow('SHA-256 checksum not available');
     expect(get).not.toBeCalled();
+});
+
+test('an opted-in nightly without a checksum bypasses both caches but still verifies Ninja', async () => {
+    setNightlyVersion(nightlyVersion, false);
+    jest.spyOn(shared, 'getArchitecturePlatform').mockReturnValue('linux');
+    jest.replaceProperty(process, 'env', { ...process.env, RUNNER_TEMP: tmpDir });
+    const restoreCache = jest.spyOn(cache, 'restoreCache');
+    const saveCache = jest.spyOn(cache, 'saveCache');
+    const find = jest.spyOn(tools, 'find');
+    const cacheDir = jest.spyOn(tools, 'cacheDir');
+    const warning = jest.spyOn(core, 'warning').mockImplementation(() => {});
+    const cmakeUrl = baseUrl + `cmake-${nightlyVersion}-linux-x86_64.tar.gz`;
+    const ninjaPackage = (catalog.ninjaCatalog as shared.CatalogType)['1.11.1']['linux'];
+    const ninjaPath = path.join(tmpDir, 'ninja');
+    downloadTool.mockImplementation(async (url: string) => {
+        if (url === cmakeUrl)
+            return path.join(tmpDir, 'cmake');
+        if (url === ninjaPackage.url)
+            return ninjaPath;
+        return downloadMetadata(url);
+    });
+
+    const getter = new ToolsGetter('nightly', '1.11.1', true, true, true);
+    const verifyChecksum = jest.fn().mockResolvedValue(undefined);
+    getter['verifyChecksum'] = verifyChecksum;
+    getter['extract'] = jest.fn().mockResolvedValue(tmpDir);
+    const addToolsToPath = jest.fn().mockResolvedValue(undefined);
+    getter['addToolsToPath'] = addToolsToPath;
+    await getter.run();
+
+    expect(downloadTool.mock.calls).toEqual([[indexUrl], [cmakeUrl], [ninjaPackage.url]]);
+    expect(verifyChecksum.mock.calls).toEqual([[ninjaPath, ninjaPackage.sha256, 'ninja', ninjaPackage.url]]);
+    expect(addToolsToPath).toBeCalledWith(expect.stringContaining(path.join(tmpDir, 'get-cmake-nightly-')),
+        expect.objectContaining({ url: cmakeUrl }), ninjaPackage);
+    expect(warning).toBeCalledWith(expect.stringContaining('without a published SHA-256 checksum'));
+    for (const cacheOperation of [restoreCache, saveCache, find, cacheDir])
+        expect(cacheOperation).not.toBeCalled();
 });
 
 test.each(['latest', 'latestrc', '3.25.0-rc4', '~3.25.0'])('keeps %s catalog selection offline', async (version) => {

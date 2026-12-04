@@ -79,11 +79,13 @@ And there is a second option:
   - uses: lukka/get-cmake@latest
     with:
       cmakeVersion: nightly
+      allowUnverifiedNightly: true
 ```
 This installs the latest [CMake development build](https://cmake.org/download/#dev).
-The action resolves the current nightly archive and its published SHA-256 checksum on
-each run, so caches are reused only while that build is unchanged. Ninja still uses
-`ninjaVersion` (default: `latest`); `nightly` is supported only for CMake.
+Kitware's nightly directory does not currently list SHA-256 checksums. Set
+`allowUnverifiedNightly: true` to download directly from Kitware over HTTPS when no
+checksum is published. These installations bypass both caches. Ninja still uses
+`ninjaVersion` (default: `latest`); its checksum is always verified.
 
 <br>
 
@@ -131,8 +133,7 @@ Example usage:
 <br>
 
 ### Integrity verification
-Every downloaded archive is verified against the SHA-256 checksum stored in the [catalog of releases](./src/releases-catalog.ts), which is generated from the checksums published by the CMake and Ninja maintainers. For CMake nightly builds, the checksum is fetched from CMake's published nightly SHA-256 file instead.
-If the checksum does not match, the archive is deleted and the action fails; if no checksum is known for the requested version, the archive is not downloaded at all.
+CMake releases and Ninja downloads are verified against the SHA-256 checksums in the [release catalog](./src/releases-catalog.ts). CMake nightlies use the checksum file if Kitware lists it alongside the archive. If a checksum is missing or does not match, the action fails. The only exception is a nightly without a listed checksum file when `allowUnverifiedNightly` is explicitly enabled.
 
 <br>
 

@@ -41,7 +41,8 @@ export class ToolsGetter {
   private requestedNinjaVersion: string;
 
   public constructor(private cmakeOverride?: string, private ninjaOverride?: string,
-    private useCloudCache: boolean = true, private useLocalCache: boolean = false) {
+    private useCloudCache: boolean = true, private useLocalCache: boolean = false,
+    private allowUnverifiedNightly: boolean = false) {
     core.info(`useCloudCache:${this.useCloudCache}`);
     core.info(`useLocalCache:${this.useLocalCache}`);
 
@@ -71,12 +72,22 @@ export class ToolsGetter {
     if (!ninjaPackage)
       throw Error(`Cannot find Ninja version:'${this.requestedNinjaVersion}' in the catalog for the '${targetArchPlat}' platform.`);
 
+    if (this.requestedCMakeVersion === 'nightly' && this.allowUnverifiedNightly && cmakePackage.sha256 === undefined) {
+      ToolsGetter.getExpectedSha256(ninjaPackage, 'Ninja');
+      core.warning(`Installing CMake nightly '${cmakePackage.fileName}' without a published SHA-256 checksum. ` +
+        'The installation will not be cached.');
+      const outPath = await fs.mkdtemp(this.getOutputPath('get-cmake-nightly-'));
+      await this.downloadTools(cmakePackage, ninjaPackage, outPath, true);
+      await this.addToolsToPath(outPath, cmakePackage, ninjaPackage);
+      return;
+    }
+
     await this.get(cmakePackage, ninjaPackage);
   }
 
   private async getCMakePackage(targetArchPlat: string): Promise<shared.PackageInfo> {
     if (this.requestedCMakeVersion === 'nightly')
-      return getNightlyCMakePackage(targetArchPlat);
+      return getNightlyCMakePackage(targetArchPlat, this.allowUnverifiedNightly);
 
     const cmakeVer = ToolsGetter.matchRange(catalog.cmakeCatalog, this.requestedCMakeVersion, "cmake");
     if (!cmakeVer)
@@ -357,11 +368,7 @@ export class ToolsGetter {
     core.info(`SHA-256 checksum verified for ${toolName}.`);
   }
 
-  /**
-   * Return the SHA-256 digest the archive of 'pkg' must be verified against.
-   * @throws when the catalog does not carry one: an archive whose integrity cannot be
-   * verified must never be installed.
-   */
+  /** Return the SHA-256 digest required for a verified installation. */
   private static getExpectedSha256(pkg: shared.PackageInfo, toolName: string): string {
     if (!pkg.sha256) {
       throw new Error(`SHA-256 checksum not available for ${toolName} at '${pkg.url}'; refusing to install an unverifiable archive.`);
@@ -371,12 +378,14 @@ export class ToolsGetter {
 
   private async downloadTools(
     cmakePackage: shared.PackageInfo, ninjaPackage: shared.PackageInfo,
-    outputPath: string): Promise<void> {
+    outputPath: string, allowMissingCMakeChecksum = false): Promise<void> {
     await core.group("Downloading and extracting CMake", async () => {
-      // Bail out before spending bandwidth on an archive that could not be verified anyway.
-      const expectedSha256 = ToolsGetter.getExpectedSha256(cmakePackage, 'CMake');
+      const expectedSha256 = allowMissingCMakeChecksum
+        ? cmakePackage.sha256
+        : ToolsGetter.getExpectedSha256(cmakePackage, 'CMake');
       const downloaded = await tools.downloadTool(cmakePackage.url);
-      await this.verifyChecksum(downloaded, expectedSha256, 'cmake', cmakePackage.url);
+      if (expectedSha256 !== undefined)
+        await this.verifyChecksum(downloaded, expectedSha256, 'cmake', cmakePackage.url);
       await this.extract(cmakePackage.dropSuffix, downloaded, outputPath);
     });
 
@@ -430,7 +439,8 @@ export async function main(): Promise<void> {
   try {
     const cmakeGetter: ToolsGetter = new ToolsGetter(
       core.getInput('cmakeVersion'), core.getInput('ninjaVersion'),
-      core.getBooleanInput('useCloudCache'), core.getBooleanInput('useLocalCache'));
+      core.getBooleanInput('useCloudCache'), core.getBooleanInput('useLocalCache'),
+      core.getBooleanInput('allowUnverifiedNightly'));
     await cmakeGetter.run();
     core.info('get-cmake action execution succeeded');
     process.exitCode = 0;
