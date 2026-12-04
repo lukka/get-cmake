@@ -44,6 +44,7 @@ jobs:
       with:
         cmakeVersion: ${{ fromJSON(matrix.versions).cmake }}
         ninjaVersion: ${{ fromJSON(matrix.versions).ninja }}
+        allowUnverifiedNightly: ${{ fromJSON(matrix.versions).cmake == 'nightly' }}
     - name: CMake version check ${{ fromJSON(matrix.versions).cmake }}
       env:
         CMAKE_REQUESTED_VER: ${{ fromJSON(matrix.versions).cmake }}

@@ -16,6 +16,10 @@ inputs:
   ninjaVersion:
     required: false
     description: "Optional Ninja version, same syntax as `cmakeVersion` input except `nightly`, which is only supported for CMake. If not specified, `latest` is installed"
+  allowUnverifiedNightly:
+    required: false
+    description: "Allow CMake nightly downloads without a published SHA-256 checksum. These installations bypass both caches. Does not affect other CMake versions or Ninja."
+    default: false
   useCloudCache:
     required: false
     description: "Optional argument indicating whether to use the cloud based storage of the GitHub cache. Suited for the GitHub-hosted runners."
