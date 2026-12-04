@@ -1,8 +1,11 @@
 import * as fs from 'fs/promises';
+import { IncomingMessage } from 'http';
+import { Socket } from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import * as cache from '@actions/cache';
 import * as core from '@actions/core';
+import { HttpClient, HttpClientResponse } from '@actions/http-client';
 import * as tools from '@actions/tool-cache';
 import { getNightlyCMakePackage } from '../src/nightly';
 import { ToolsGetter } from '../src/get-cmake';
@@ -71,6 +74,41 @@ test.each(platforms)('resolves nightly for %s with a published checksum', async 
         baseUrl + `cmake-${nightlyVersion}-SHA-256.txt`,
     ]);
     expect(await fs.readdir(tmpDir)).toEqual([]);
+});
+
+describe('same-day nightly archives', () => {
+    const olderArchive = 'cmake-4.3.20260102-gffffff-linux-x86_64.tar.gz';
+    const newerArchive = 'cmake-4.3.20260102-g000000-linux-x86_64.tar.gz';
+
+    beforeEach(() => {
+        setNightlyVersion('4.3.20260102-g000000');
+        nightlyIndex = `<a href="${olderArchive}">${olderArchive}</a>\n${nightlyIndex}`;
+    });
+
+    function archiveResponse(lastModified?: string): HttpClientResponse {
+        const message = new IncomingMessage(new Socket());
+        message.statusCode = 200;
+        if (lastModified)
+            message.headers['last-modified'] = lastModified;
+        return new HttpClientResponse(message);
+    }
+
+    test('selects by modification time even when the older hash sorts first', async () => {
+        const head = jest.spyOn(HttpClient.prototype, 'head').mockImplementation(async url =>
+            archiveResponse(url === baseUrl + olderArchive ? 'Fri, 02 Jan 2026 10:00:00 GMT' : 'Fri, 02 Jan 2026 10:00:01 GMT'));
+
+        await expect(getNightlyCMakePackage('linux')).resolves.toMatchObject({ fileName: newerArchive, sha256 });
+        expect(head).toHaveBeenCalledTimes(2);
+        expect(head).toHaveBeenCalledWith(baseUrl + olderArchive);
+        expect(head).toHaveBeenCalledWith(baseUrl + newerArchive);
+    });
+
+    test('reports missing modification metadata rather than guessing', async () => {
+        jest.spyOn(HttpClient.prototype, 'head').mockResolvedValue(archiveResponse());
+
+        await expect(getNightlyCMakePackage('linux', true)).rejects.toThrow('no valid Last-Modified header');
+        expect(downloadTool).toHaveBeenCalledTimes(1);
+    });
 });
 
 test('ignores installers and source archives', async () => {
