@@ -31,16 +31,18 @@ const crypto = __nccwpck_require__(6113);
 const semver_1 = __nccwpck_require__(11383);
 const catalog = __nccwpck_require__(15284);
 const shared = __nccwpck_require__(26946);
+const nightly_1 = __nccwpck_require__(26157);
 const extractFunction = {
     '.tar.gz': tools.extractTar,
     '.zip': tools.extractZip
 };
 class ToolsGetter {
-    constructor(cmakeOverride, ninjaOverride, useCloudCache = true, useLocalCache = false) {
+    constructor(cmakeOverride, ninjaOverride, useCloudCache = true, useLocalCache = false, allowUnverifiedNightly = false) {
         this.cmakeOverride = cmakeOverride;
         this.ninjaOverride = ninjaOverride;
         this.useCloudCache = useCloudCache;
         this.useLocalCache = useLocalCache;
+        this.allowUnverifiedNightly = allowUnverifiedNightly;
         core.info(`useCloudCache:${this.useCloudCache}`);
         core.info(`useLocalCache:${this.useLocalCache}`);
         core.info(`user defined cmake version:${this.cmakeOverride}`);
@@ -49,10 +51,38 @@ class ToolsGetter {
         this.requestedNinjaVersion = ninjaOverride || ToolsGetter.NinjaDefaultVersion;
         core.info(`cmake version:${this.requestedCMakeVersion}`);
         core.info(`ninja version:${this.requestedNinjaVersion}`);
+        if (this.useLocalCache && this.requestedCMakeVersion === 'nightly')
+            core.info('Local caching is disabled for CMake nightly builds to prevent entries from accumulating on persistent runners.');
     }
     run() {
         return __awaiter(this, void 0, void 0, function* () {
             const targetArchPlat = shared.getArchitecturePlatform();
+            const cmakePackage = yield this.getCMakePackage(targetArchPlat);
+            const ninjaVer = ToolsGetter.matchRange(catalog.ninjaCatalog, this.requestedNinjaVersion, "ninja");
+            if (!ninjaVer)
+                throw Error(`Cannot match Ninja version:'${this.requestedNinjaVersion}' in the catalog.`);
+            const ninjaPackages = catalog.ninjaCatalog[ninjaVer];
+            if (!ninjaPackages)
+                throw Error(`Cannot find Ninja version:'${this.requestedNinjaVersion}' in the catalog.`);
+            const ninjaPackage = ninjaPackages[targetArchPlat];
+            if (!ninjaPackage)
+                throw Error(`Cannot find Ninja version:'${this.requestedNinjaVersion}' in the catalog for the '${targetArchPlat}' platform.`);
+            if (this.requestedCMakeVersion === 'nightly' && this.allowUnverifiedNightly && cmakePackage.sha256 === undefined) {
+                ToolsGetter.getExpectedSha256(ninjaPackage, 'Ninja');
+                core.warning(`Installing CMake nightly '${cmakePackage.fileName}' without a published SHA-256 checksum. ` +
+                    'The installation will not be cached.');
+                const outPath = yield fs.mkdtemp(this.getOutputPath('get-cmake-nightly-'));
+                yield this.downloadTools(cmakePackage, ninjaPackage, outPath, true);
+                yield this.addToolsToPath(outPath, cmakePackage, ninjaPackage);
+                return;
+            }
+            yield this.get(cmakePackage, ninjaPackage);
+        });
+    }
+    getCMakePackage(targetArchPlat) {
+        return __awaiter(this, void 0, void 0, function* () {
+            if (this.requestedCMakeVersion === 'nightly')
+                return (0, nightly_1.getNightlyCMakePackage)(targetArchPlat, this.allowUnverifiedNightly);
             const cmakeVer = ToolsGetter.matchRange(catalog.cmakeCatalog, this.requestedCMakeVersion, "cmake");
             if (!cmakeVer)
                 throw Error(`Cannot match CMake version:'${this.requestedCMakeVersion}' in the catalog.`);
@@ -63,16 +93,7 @@ class ToolsGetter {
             core.debug(`cmakePackages: ${JSON.stringify(cmakePackages)}`);
             if (!cmakePackage)
                 throw Error(`Cannot find CMake version:'${this.requestedCMakeVersion}' in the catalog for the '${targetArchPlat}' platform.`);
-            const ninjaVer = ToolsGetter.matchRange(catalog.ninjaCatalog, this.requestedNinjaVersion, "ninja");
-            if (!ninjaVer)
-                throw Error(`Cannot match Ninja version:'${this.requestedNinjaVersion}' in the catalog.`);
-            const ninjaPackages = catalog.ninjaCatalog[ninjaVer];
-            if (!ninjaPackages)
-                throw Error(`Cannot find Ninja version:'${this.requestedNinjaVersion}' in the catalog.`);
-            const ninjaPackage = ninjaPackages[targetArchPlat];
-            if (!ninjaPackage)
-                throw Error(`Cannot find Ninja version:'${this.requestedNinjaVersion}' in the catalog for the '${targetArchPlat}' platform.`);
-            yield this.get(cmakePackage, ninjaPackage);
+            return cmakePackage;
         });
     }
     static matchRange(theCatalog, range, toolName) {
@@ -115,6 +136,7 @@ class ToolsGetter {
             let cloudCacheHitKey = undefined;
             let localCacheHit = false;
             let localPath = undefined;
+            const useLocalCache = this.useLocalCache && this.requestedCMakeVersion !== 'nightly';
             // A cache hit skips downloadTools() altogether, hence the verification it performs
             // would be bypassed: refuse an unverifiable package before any cache is looked up.
             const cmakeSha256 = ToolsGetter.getExpectedSha256(cmakePackage, 'CMake');
@@ -139,7 +161,7 @@ class ToolsGetter {
             finally {
                 core.endGroup();
             }
-            if (this.useLocalCache) {
+            if (useLocalCache) {
                 try {
                     core.startGroup(`Restoring from local GitHub runner cache using key '${cacheKey}'`);
                     localPath = tools.find(ToolsGetter.LocalCacheName, ToolsGetter.digestToVersion(keyDigest), process.platform);
@@ -189,7 +211,7 @@ class ToolsGetter {
                     core.endGroup();
                 }
             }
-            if (this.useLocalCache && !localCacheHit && localPath) {
+            if (useLocalCache && !localCacheHit && localPath) {
                 try {
                     core.startGroup(`Saving to local cache using key '${cacheKey}' from '${outPath}'`);
                     yield tools.cacheDir(localPath, ToolsGetter.LocalCacheName, ToolsGetter.digestToVersion(keyDigest), process.platform);
@@ -343,24 +365,22 @@ class ToolsGetter {
             core.info(`SHA-256 checksum verified for ${toolName}.`);
         });
     }
-    /**
-     * Return the SHA-256 digest the archive of 'pkg' must be verified against.
-     * @throws when the catalog does not carry one: an archive whose integrity cannot be
-     * verified must never be installed.
-     */
+    /** Return the SHA-256 digest required for a verified installation. */
     static getExpectedSha256(pkg, toolName) {
         if (!pkg.sha256) {
             throw new Error(`SHA-256 checksum not available for ${toolName} at '${pkg.url}'; refusing to install an unverifiable archive.`);
         }
         return pkg.sha256;
     }
-    downloadTools(cmakePackage, ninjaPackage, outputPath) {
+    downloadTools(cmakePackage, ninjaPackage, outputPath, allowMissingCMakeChecksum = false) {
         return __awaiter(this, void 0, void 0, function* () {
             yield core.group("Downloading and extracting CMake", () => __awaiter(this, void 0, void 0, function* () {
-                // Bail out before spending bandwidth on an archive that could not be verified anyway.
-                const expectedSha256 = ToolsGetter.getExpectedSha256(cmakePackage, 'CMake');
+                const expectedSha256 = allowMissingCMakeChecksum
+                    ? cmakePackage.sha256
+                    : ToolsGetter.getExpectedSha256(cmakePackage, 'CMake');
                 const downloaded = yield tools.downloadTool(cmakePackage.url);
-                yield this.verifyChecksum(downloaded, expectedSha256, 'cmake', cmakePackage.url);
+                if (expectedSha256 !== undefined)
+                    yield this.verifyChecksum(downloaded, expectedSha256, 'cmake', cmakePackage.url);
                 yield this.extract(cmakePackage.dropSuffix, downloaded, outputPath);
             }));
             yield core.group("Downloading and extracting Ninja", () => __awaiter(this, void 0, void 0, function* () {
@@ -424,7 +444,7 @@ function forceExit(exitCode) {
 function main() {
     return __awaiter(this, void 0, void 0, function* () {
         try {
-            const cmakeGetter = new ToolsGetter(core.getInput('cmakeVersion'), core.getInput('ninjaVersion'), core.getBooleanInput('useCloudCache'), core.getBooleanInput('useLocalCache'));
+            const cmakeGetter = new ToolsGetter(core.getInput('cmakeVersion'), core.getInput('ninjaVersion'), core.getBooleanInput('useCloudCache'), core.getBooleanInput('useLocalCache'), core.getBooleanInput('allowUnverifiedNightly'));
             yield cmakeGetter.run();
             core.info('get-cmake action execution succeeded');
             process.exitCode = 0;
@@ -445,6 +465,117 @@ function main() {
 exports.main = main;
 
 //# sourceMappingURL=get-cmake.js.map
+
+
+/***/ }),
+
+/***/ 26157:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.getNightlyCMakePackage = void 0;
+const http_client_1 = __nccwpck_require__(96255);
+const tools = __nccwpck_require__(27784);
+const fs = __nccwpck_require__(73292);
+const releases_collector_1 = __nccwpck_require__(26946);
+const nightlyBaseUrl = 'https://cmake.org/files/dev/';
+const nightlyLinkPattern = /<a\b[^>]*\shref\s*=\s*["'](cmake-[a-zA-Z0-9._+-]+)["']/gi;
+const nightlyArchivePattern = /^(cmake-(\d+)\.(\d+)\.(\d+)-g[0-9a-f]+)-[a-zA-Z0-9._+-]+\.(?:tar\.gz|zip)$/i;
+function downloadText(url) {
+    return __awaiter(this, void 0, void 0, function* () {
+        const downloaded = yield tools.downloadTool(url);
+        try {
+            return yield fs.readFile(downloaded, 'utf8');
+        }
+        finally {
+            yield fs.rm(downloaded, { force: true });
+        }
+    });
+}
+function compareVersions(a, b) {
+    return a.version[0] - b.version[0] || a.version[1] - b.version[1] || a.version[2] - b.version[2];
+}
+function latestNightlyArchives(files) {
+    const archives = [];
+    for (const name of files) {
+        const match = nightlyArchivePattern.exec(name);
+        if (match)
+            archives.push({ name, version: match.slice(2, 5).map(Number), checksumFile: `${match[1]}-SHA-256.txt` });
+    }
+    return archives.sort((a, b) => compareVersions(b, a));
+}
+function mostRecentlyModified(archives) {
+    return __awaiter(this, void 0, void 0, function* () {
+        const client = new http_client_1.HttpClient('get-cmake', [], { allowRetries: true });
+        try {
+            const datedArchives = yield Promise.all(archives.map((archive) => __awaiter(this, void 0, void 0, function* () {
+                var _a;
+                const { message } = yield client.head(nightlyBaseUrl + archive.name);
+                message.resume();
+                if (message.statusCode !== 200)
+                    throw new Error(`Cannot read modification time for CMake nightly archive '${archive.name}': HTTP ${message.statusCode}.`);
+                const modifiedAt = Date.parse((_a = message.headers['last-modified']) !== null && _a !== void 0 ? _a : '');
+                if (!Number.isFinite(modifiedAt))
+                    throw new Error(`Cannot read modification time for CMake nightly archive '${archive.name}': no valid Last-Modified header.`);
+                return { archive, modifiedAt };
+            })));
+            return datedArchives.sort((a, b) => b.modifiedAt - a.modifiedAt)[0].archive;
+        }
+        finally {
+            client.dispose();
+        }
+    });
+}
+function getNightlyCMakePackage(platform, allowUnverified = false) {
+    return __awaiter(this, void 0, void 0, function* () {
+        const index = yield downloadText(nightlyBaseUrl);
+        const files = new Set([...index.matchAll(nightlyLinkPattern)].map(match => match[1]));
+        const archives = latestNightlyArchives(files);
+        for (const filter of releases_collector_1.CMakeFilters.allFilters) {
+            if (filter.platform !== platform)
+                continue;
+            const candidates = archives.filter(file => file.name.endsWith(filter.suffix));
+            const [firstArchive] = candidates;
+            if (!firstArchive)
+                continue;
+            const tiedArchives = candidates.filter(file => compareVersions(file, firstArchive) === 0);
+            const archive = tiedArchives.length > 1 ? yield mostRecentlyModified(tiedArchives) : firstArchive;
+            const pkg = {
+                url: nightlyBaseUrl + archive.name,
+                fileName: archive.name,
+                binPath: filter.binPath,
+                dropSuffix: filter.dropSuffix,
+            };
+            if (!files.has(archive.checksumFile)) {
+                if (!allowUnverified)
+                    throw new Error(`SHA-256 checksum not available for CMake nightly archive '${archive.name}'. ` +
+                        'Set allowUnverifiedNightly: true to install it without a published checksum.');
+                return pkg;
+            }
+            const checksums = yield downloadText(nightlyBaseUrl + archive.checksumFile);
+            const checksum = checksums.split(/\r?\n/).map(line => /^([0-9a-f]{64})[ \t]+\*?(.+)$/i.exec(line))
+                .find(match => (match === null || match === void 0 ? void 0 : match[2]) === archive.name);
+            if (!checksum)
+                throw new Error(`SHA-256 checksum not available for CMake nightly archive '${archive.name}'.`);
+            return Object.assign(Object.assign({}, pkg), { sha256: checksum[1].toLowerCase() });
+        }
+        throw new Error(`Cannot find CMake nightly for the '${platform}' platform.`);
+    });
+}
+exports.getNightlyCMakePackage = getNightlyCMakePackage;
+
+//# sourceMappingURL=nightly.js.map
 
 
 /***/ }),
