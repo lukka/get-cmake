@@ -82,6 +82,8 @@ And there is a second option:
       allowUnverifiedNightly: true
 ```
 This installs the latest [CMake development build](https://cmake.org/download/#dev).
+If multiple builds for the same platform share a version and date, the action uses
+Kitware's `Last-Modified` timestamps to pick the newest instead of sorting by Git hash.
 Kitware's nightly directory does not currently list SHA-256 checksums. Set
 `allowUnverifiedNightly: true` to download directly from Kitware over HTTPS when no
 checksum is published. These installations bypass both caches. Ninja still uses

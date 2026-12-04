@@ -485,6 +485,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.getNightlyCMakePackage = void 0;
+const http_client_1 = __nccwpck_require__(96255);
 const tools = __nccwpck_require__(27784);
 const fs = __nccwpck_require__(73292);
 const releases_collector_1 = __nccwpck_require__(26946);
@@ -502,6 +503,9 @@ function downloadText(url) {
         }
     });
 }
+function compareVersions(a, b) {
+    return a.version[0] - b.version[0] || a.version[1] - b.version[1] || a.version[2] - b.version[2];
+}
 function latestNightlyArchives(files) {
     const archives = [];
     for (const name of files) {
@@ -509,10 +513,29 @@ function latestNightlyArchives(files) {
         if (match)
             archives.push({ name, version: match.slice(2, 5).map(Number), checksumFile: `${match[1]}-SHA-256.txt` });
     }
-    return archives.sort((a, b) => b.version[0] - a.version[0] ||
-        b.version[1] - a.version[1] ||
-        b.version[2] - a.version[2] ||
-        b.name.localeCompare(a.name));
+    return archives.sort((a, b) => compareVersions(b, a));
+}
+function mostRecentlyModified(archives) {
+    return __awaiter(this, void 0, void 0, function* () {
+        const client = new http_client_1.HttpClient('get-cmake', [], { allowRetries: true });
+        try {
+            const datedArchives = yield Promise.all(archives.map((archive) => __awaiter(this, void 0, void 0, function* () {
+                var _a;
+                const { message } = yield client.head(nightlyBaseUrl + archive.name);
+                message.resume();
+                if (message.statusCode !== 200)
+                    throw new Error(`Cannot read modification time for CMake nightly archive '${archive.name}': HTTP ${message.statusCode}.`);
+                const modifiedAt = Date.parse((_a = message.headers['last-modified']) !== null && _a !== void 0 ? _a : '');
+                if (!Number.isFinite(modifiedAt))
+                    throw new Error(`Cannot read modification time for CMake nightly archive '${archive.name}': no valid Last-Modified header.`);
+                return { archive, modifiedAt };
+            })));
+            return datedArchives.sort((a, b) => b.modifiedAt - a.modifiedAt)[0].archive;
+        }
+        finally {
+            client.dispose();
+        }
+    });
 }
 function getNightlyCMakePackage(platform, allowUnverified = false) {
     return __awaiter(this, void 0, void 0, function* () {
@@ -522,9 +545,12 @@ function getNightlyCMakePackage(platform, allowUnverified = false) {
         for (const filter of releases_collector_1.CMakeFilters.allFilters) {
             if (filter.platform !== platform)
                 continue;
-            const archive = archives.find(file => file.name.endsWith(filter.suffix));
-            if (!archive)
+            const candidates = archives.filter(file => file.name.endsWith(filter.suffix));
+            const [firstArchive] = candidates;
+            if (!firstArchive)
                 continue;
+            const tiedArchives = candidates.filter(file => compareVersions(file, firstArchive) === 0);
+            const archive = tiedArchives.length > 1 ? yield mostRecentlyModified(tiedArchives) : firstArchive;
             const pkg = {
                 url: nightlyBaseUrl + archive.name,
                 fileName: archive.name,
