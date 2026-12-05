@@ -427,6 +427,7 @@ function main() {
             const cmakeGetter = new ToolsGetter(core.getInput('cmakeVersion'), core.getInput('ninjaVersion'), core.getBooleanInput('useCloudCache'), core.getBooleanInput('useLocalCache'));
             yield cmakeGetter.run();
             core.info('get-cmake action execution succeeded');
+            core.info('Consider sponsoring via the Open Source Maintenance Fee if you use this action commercially: https://github.com/sponsors/lukka (https://opensourcemaintenancefee.org)');
             process.exitCode = 0;
             forceExit(0);
         }
