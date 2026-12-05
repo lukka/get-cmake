@@ -2,6 +2,8 @@
 
 [![Coverage Status](https://coveralls.io/repos/github/lukka/get-cmake/badge.svg?branch=main)](https://coveralls.io/github/lukka/get-cmake?branch=main)
 
+[![Open Source Maintenance Fee](https://img.shields.io/badge/Open%20Source%20Maintenance%20Fee-Sponsor-ea4aaa?logo=githubsponsors)](https://github.com/sponsors/lukka)
+
 - [The **get-cmake** action installs as fast as possible your desired versions of CMake and Ninja](#the-get-cmake-action-installs-as-fast-as-possible-your-desired-versions-of-cmake-and-ninja)
   - [Quickstart](#quickstart)
     - [If you want to use  **latest stable** you can use this one-liner:](#if-you-want-to-use--latest-stable-you-can-use-this-one-liner)
@@ -16,6 +18,7 @@
   - [Packaging](#packaging)
   - [Testing](#testing)
   - [Contributing](#contributing)
+- [Sponsoring / Open Source Maintenance Fee](#sponsoring--open-source-maintenance-fee)
 - [License](#license)
 
 <br>
@@ -193,6 +196,14 @@ See [RELEASE_PROCESS.md](./RELEASE_PROCESS.md) for detailed instructions.
 **Quick summary:**
 - **Automated**: The `auto-release.yml` workflow automatically creates releases when CMake version PRs are merged
 - **Manual**: Use the "Sync latest branch and create release tag" workflow in GitHub Actions to manually trigger a release
+
+<br>
+
+# Sponsoring / Open Source Maintenance Fee
+
+This action is free and open source under the [MIT License](LICENSE.txt).
+
+If your organization uses `get-cmake`, `run-cmake`, or `run-vcpkg` in revenue-generating work, you are invited to support ongoing maintenance by paying the [Open Source Maintenance Fee](https://opensourcemaintenancefee.org) via [GitHub Sponsors](https://github.com/sponsors/lukka). One sponsorship covers all three actions.
 
 <br>
 
