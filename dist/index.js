@@ -23,16 +23,30 @@ const os_1 = __nccwpck_require__(22037);
 const getter = __nccwpck_require__(34506);
 // Main entry point of the task.
 getter.main().then((exitCode) => __awaiter(void 0, void 0, void 0, function* () {
-    if (exitCode === 0) {
-        const notice = 'Consider sponsoring via the Open Source Maintenance Fee if you use this action commercially: https://github.com/sponsors/lukka (https://opensourcemaintenancefee.org)';
-        // A forced exit can truncate stdout when it is piped.
-        yield new Promise((resolve, reject) => {
-            process.stdout.write(notice + os_1.EOL, 'utf8', error => error ? reject(error) : resolve());
-        });
+    const stdout = process.stdout;
+    let onStdoutError;
+    try {
+        if (exitCode === 0) {
+            const notice = 'Consider sponsoring via the Open Source Maintenance Fee if you use this action commercially: https://github.com/sponsors/lukka (https://opensourcemaintenancefee.org)';
+            // A forced exit can truncate stdout when it is piped.
+            yield new Promise((resolve, reject) => {
+                onStdoutError = reject;
+                stdout.on('error', onStdoutError);
+                stdout.write(notice + os_1.EOL, 'utf8', error => error ? reject(error) : resolve());
+            }).catch(error => {
+                console.warn('Could not write sponsorship notice:', error);
+            });
+        }
+        // Workaround for https://github.com/lukka/get-cmake/issues/136
+        // and https://github.com/nodejs/node/issues/47228.
+        process.exit(exitCode);
     }
-    // Workaround for https://github.com/lukka/get-cmake/issues/136
-    // and https://github.com/nodejs/node/issues/47228.
-    process.exit(exitCode);
+    finally {
+        // Node can emit 'error' after reporting it to the write callback.
+        if (onStdoutError) {
+            stdout.off('error', onStdoutError);
+        }
+    }
 })).catch(error => {
     process.exitCode = 1;
     console.error('get-cmake action execution failed:', error);
