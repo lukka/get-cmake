@@ -7,7 +7,6 @@ import * as cache from '@actions/cache';
 import * as core from '@actions/core';
 import * as io from '@actions/io';
 import * as tools from '@actions/tool-cache';
-import { EOL } from 'os';
 import * as path from 'path';
 import * as fs from 'fs/promises'
 import * as fsSync from 'fs'
@@ -402,36 +401,14 @@ export class ToolsGetter {
   }
 }
 
-function forceExit(exitCode: number) {
-  // work around for:
-  //  - https://github.com/lukka/get-cmake/issues/136
-  //  - https://github.com/nodejs/node/issues/47228
-
-  // Avoid this workaround when running mocked unit tests.
-  if (process.env.JEST_WORKER_ID)
-    return;
-
-  process.exit(exitCode);
-}
-
-export async function main(): Promise<void> {
+export async function main(): Promise<number> {
   try {
     const cmakeGetter: ToolsGetter = new ToolsGetter(
       core.getInput('cmakeVersion'), core.getInput('ninjaVersion'),
       core.getBooleanInput('useCloudCache'), core.getBooleanInput('useLocalCache'));
     await cmakeGetter.run();
     core.info('get-cmake action execution succeeded');
-    const notice = 'Consider sponsoring via the Open Source Maintenance Fee if you use this action commercially: https://github.com/sponsors/lukka (https://opensourcemaintenancefee.org)';
-    // Jest can wrap stdout without forwarding the write callback, and skips forced exit.
-    if (process.env.JEST_WORKER_ID) {
-      core.info(notice);
-    } else {
-      await new Promise<void>(resolve => {
-        process.stdout.write(notice + EOL, () => resolve());
-      });
-    }
-    process.exitCode = 0;
-    forceExit(0);
+    return 0;
   } catch (err) {
     const error: Error = err as Error;
     if (error?.stack) {
@@ -439,8 +416,6 @@ export async function main(): Promise<void> {
     }
     const errorAsString = (err ?? "undefined error").toString();
     core.setFailed(`get-cmake action execution failed: '${errorAsString}'`);
-    process.exitCode = -1000;
-    
-    forceExit(-1000);
+    return -1000;
   }
 }

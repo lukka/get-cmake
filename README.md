@@ -203,7 +203,7 @@ See [RELEASE_PROCESS.md](./RELEASE_PROCESS.md) for detailed instructions.
 
 This action is free and open source under the [MIT License](LICENSE.txt).
 
-If your organization uses `get-cmake`, `run-cmake`, or `run-vcpkg` in revenue-generating work, you are invited to support ongoing maintenance by paying the [Open Source Maintenance Fee](https://opensourcemaintenancefee.org) via [GitHub Sponsors](https://github.com/sponsors/lukka). One sponsorship covers all three actions.
+If your organization uses `get-cmake`, `run-cmake`, or `run-vcpkg` in revenue-generating work, you are invited to support ongoing maintenance by paying the [Open Source Maintenance Fee](https://opensourcemaintenancefee.org) via [GitHub Sponsors](https://github.com/sponsors/lukka). Sponsorship is optional, and one sponsorship covers all three actions.
 
 <br>
 
