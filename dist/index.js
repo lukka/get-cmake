@@ -24,6 +24,7 @@ const cache = __nccwpck_require__(27799);
 const core = __nccwpck_require__(42186);
 const io = __nccwpck_require__(47351);
 const tools = __nccwpck_require__(27784);
+const os_1 = __nccwpck_require__(22037);
 const path = __nccwpck_require__(71017);
 const fs = __nccwpck_require__(73292);
 const fsSync = __nccwpck_require__(57147);
@@ -427,7 +428,9 @@ function main() {
             const cmakeGetter = new ToolsGetter(core.getInput('cmakeVersion'), core.getInput('ninjaVersion'), core.getBooleanInput('useCloudCache'), core.getBooleanInput('useLocalCache'));
             yield cmakeGetter.run();
             core.info('get-cmake action execution succeeded');
-            core.info('Consider sponsoring via the Open Source Maintenance Fee if you use this action commercially: https://github.com/sponsors/lukka (https://opensourcemaintenancefee.org)');
+            yield new Promise(resolve => {
+                process.stdout.write(`Consider sponsoring via the Open Source Maintenance Fee if you use this action commercially: https://github.com/sponsors/lukka (https://opensourcemaintenancefee.org)${os_1.EOL}`, () => resolve());
+            });
             process.exitCode = 0;
             forceExit(0);
         }
