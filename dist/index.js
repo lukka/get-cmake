@@ -1,6 +1,48 @@
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
 
+/***/ 43761:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+// Copyright (c) 2020-2021-2022-2023 Luca Cappa
+// Released under the term specified in file LICENSE.txt
+// SPDX short identifier: MIT
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+const os_1 = __nccwpck_require__(22037);
+const getter = __nccwpck_require__(34506);
+// Main entry point of the task.
+getter.main().then((exitCode) => __awaiter(void 0, void 0, void 0, function* () {
+    if (exitCode === 0) {
+        const notice = 'Consider sponsoring via the Open Source Maintenance Fee if you use this action commercially: https://github.com/sponsors/lukka (https://opensourcemaintenancefee.org)';
+        // A forced exit can truncate stdout when it is piped.
+        yield new Promise((resolve, reject) => {
+            process.stdout.write(notice + os_1.EOL, 'utf8', error => error ? reject(error) : resolve());
+        });
+    }
+    // Workaround for https://github.com/lukka/get-cmake/issues/136
+    // and https://github.com/nodejs/node/issues/47228.
+    process.exit(exitCode);
+})).catch(error => {
+    process.exitCode = 1;
+    console.error('get-cmake action execution failed:', error);
+});
+
+//# sourceMappingURL=action.js.map
+
+
+/***/ }),
+
 /***/ 34506:
 /***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
 
@@ -24,7 +66,6 @@ const cache = __nccwpck_require__(27799);
 const core = __nccwpck_require__(42186);
 const io = __nccwpck_require__(47351);
 const tools = __nccwpck_require__(27784);
-const os_1 = __nccwpck_require__(22037);
 const path = __nccwpck_require__(71017);
 const fs = __nccwpck_require__(73292);
 const fsSync = __nccwpck_require__(57147);
@@ -413,33 +454,13 @@ ToolsGetter.LocalCacheName = `cmakeninja-${ToolsGetter.CacheKeySchema}`;
 // directory. 128 bits are collision resistant, while keeping the path short enough not
 // to contribute to the path length limit of Windows.
 ToolsGetter.OutputPathDigestLength = 32;
-function forceExit(exitCode) {
-    // work around for:
-    //  - https://github.com/lukka/get-cmake/issues/136
-    //  - https://github.com/nodejs/node/issues/47228
-    // Avoid this workaround when running mocked unit tests.
-    if (process.env.JEST_WORKER_ID)
-        return;
-    process.exit(exitCode);
-}
 function main() {
     return __awaiter(this, void 0, void 0, function* () {
         try {
             const cmakeGetter = new ToolsGetter(core.getInput('cmakeVersion'), core.getInput('ninjaVersion'), core.getBooleanInput('useCloudCache'), core.getBooleanInput('useLocalCache'));
             yield cmakeGetter.run();
             core.info('get-cmake action execution succeeded');
-            const notice = 'Consider sponsoring via the Open Source Maintenance Fee if you use this action commercially: https://github.com/sponsors/lukka (https://opensourcemaintenancefee.org)';
-            // Jest can wrap stdout without forwarding the write callback, and skips forced exit.
-            if (process.env.JEST_WORKER_ID) {
-                core.info(notice);
-            }
-            else {
-                yield new Promise(resolve => {
-                    process.stdout.write(notice + os_1.EOL, () => resolve());
-                });
-            }
-            process.exitCode = 0;
-            forceExit(0);
+            return 0;
         }
         catch (err) {
             const error = err;
@@ -448,8 +469,7 @@ function main() {
             }
             const errorAsString = (err !== null && err !== void 0 ? err : "undefined error").toString();
             core.setFailed(`get-cmake action execution failed: '${errorAsString}'`);
-            process.exitCode = -1000;
-            forceExit(-1000);
+            return -1000;
         }
     });
 }
@@ -94179,24 +94199,12 @@ module.exports = JSON.parse('{"name":"@actions/cache","version":"5.0.5","preview
 /******/ 	if (typeof __nccwpck_require__ !== 'undefined') __nccwpck_require__.ab = __dirname + "/";
 /******/ 	
 /************************************************************************/
-var __webpack_exports__ = {};
-// This entry need to be wrapped in an IIFE because it need to be in strict mode.
-(() => {
-"use strict";
-var exports = __webpack_exports__;
-
-// Copyright (c) 2020-2021-2022-2023 Luca Cappa
-// Released under the term specified in file LICENSE.txt
-// SPDX short identifier: MIT
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-const getter = __nccwpck_require__(34506);
-// Main entry point of the task.
-getter.main().catch(error => console.error("main() failed!", error));
-
-//# sourceMappingURL=action.js.map
-
-})();
-
-module.exports = __webpack_exports__;
+/******/ 	
+/******/ 	// startup
+/******/ 	// Load entry module and return exports
+/******/ 	// This entry module is referenced by other modules so it can't be inlined
+/******/ 	var __webpack_exports__ = __nccwpck_require__(43761);
+/******/ 	module.exports = __webpack_exports__;
+/******/ 	
 /******/ })()
 ;
