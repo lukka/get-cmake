@@ -428,9 +428,16 @@ function main() {
             const cmakeGetter = new ToolsGetter(core.getInput('cmakeVersion'), core.getInput('ninjaVersion'), core.getBooleanInput('useCloudCache'), core.getBooleanInput('useLocalCache'));
             yield cmakeGetter.run();
             core.info('get-cmake action execution succeeded');
-            yield new Promise(resolve => {
-                process.stdout.write(`Consider sponsoring via the Open Source Maintenance Fee if you use this action commercially: https://github.com/sponsors/lukka (https://opensourcemaintenancefee.org)${os_1.EOL}`, () => resolve());
-            });
+            const notice = 'Consider sponsoring via the Open Source Maintenance Fee if you use this action commercially: https://github.com/sponsors/lukka (https://opensourcemaintenancefee.org)';
+            // Jest can wrap stdout without forwarding the write callback, and skips forced exit.
+            if (process.env.JEST_WORKER_ID) {
+                core.info(notice);
+            }
+            else {
+                yield new Promise(resolve => {
+                    process.stdout.write(notice + os_1.EOL, () => resolve());
+                });
+            }
             process.exitCode = 0;
             forceExit(0);
         }

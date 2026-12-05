@@ -421,9 +421,15 @@ export async function main(): Promise<void> {
       core.getBooleanInput('useCloudCache'), core.getBooleanInput('useLocalCache'));
     await cmakeGetter.run();
     core.info('get-cmake action execution succeeded');
-    await new Promise<void>(resolve => {
-      process.stdout.write(`Consider sponsoring via the Open Source Maintenance Fee if you use this action commercially: https://github.com/sponsors/lukka (https://opensourcemaintenancefee.org)${EOL}`, () => resolve());
-    });
+    const notice = 'Consider sponsoring via the Open Source Maintenance Fee if you use this action commercially: https://github.com/sponsors/lukka (https://opensourcemaintenancefee.org)';
+    // Jest can wrap stdout without forwarding the write callback, and skips forced exit.
+    if (process.env.JEST_WORKER_ID) {
+      core.info(notice);
+    } else {
+      await new Promise<void>(resolve => {
+        process.stdout.write(notice + EOL, () => resolve());
+      });
+    }
     process.exitCode = 0;
     forceExit(0);
   } catch (err) {
