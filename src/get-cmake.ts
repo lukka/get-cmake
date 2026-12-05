@@ -7,6 +7,7 @@ import * as cache from '@actions/cache';
 import * as core from '@actions/core';
 import * as io from '@actions/io';
 import * as tools from '@actions/tool-cache';
+import { EOL } from 'os';
 import * as path from 'path';
 import * as fs from 'fs/promises'
 import * as fsSync from 'fs'
@@ -420,7 +421,9 @@ export async function main(): Promise<void> {
       core.getBooleanInput('useCloudCache'), core.getBooleanInput('useLocalCache'));
     await cmakeGetter.run();
     core.info('get-cmake action execution succeeded');
-    core.info('Consider sponsoring via the Open Source Maintenance Fee if you use this action commercially: https://github.com/sponsors/lukka (https://opensourcemaintenancefee.org)');
+    await new Promise<void>(resolve => {
+      process.stdout.write(`Consider sponsoring via the Open Source Maintenance Fee if you use this action commercially: https://github.com/sponsors/lukka (https://opensourcemaintenancefee.org)${EOL}`, () => resolve());
+    });
     process.exitCode = 0;
     forceExit(0);
   } catch (err) {
