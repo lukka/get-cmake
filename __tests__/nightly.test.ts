@@ -212,7 +212,7 @@ test('nightly uses existing caches, refreshes changed builds and preserves Ninja
 
 test('nightly does not persist installations in the local tool cache', async () => {
     jest.spyOn(shared, 'getArchitecturePlatform').mockReturnValue('linux');
-    process.env.RUNNER_TEMP = tmpDir;
+    jest.replaceProperty(process, 'env', { ...process.env, RUNNER_TEMP: tmpDir });
     const find = jest.spyOn(tools, 'find').mockReturnValue('');
     const cacheDir = jest.spyOn(tools, 'cacheDir');
     const downloadTools = jest.spyOn(ToolsGetter.prototype as any, 'downloadTools').mockResolvedValue(undefined);
