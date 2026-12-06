@@ -44,6 +44,7 @@ jobs:
       with:
         cmakeVersion: ${{ fromJSON(matrix.versions).cmake }}
         ninjaVersion: ${{ fromJSON(matrix.versions).ninja }}
+        allowUnverifiedNightly: ${{ fromJSON(matrix.versions).cmake == 'nightly' }}
     - name: CMake version check ${{ fromJSON(matrix.versions).cmake }}
       env:
         CMAKE_REQUESTED_VER: ${{ fromJSON(matrix.versions).cmake }}
@@ -57,6 +58,9 @@ jobs:
             ;;
           'latestrc')
             EXPECTED_CMAKE_VER=`cat .latestrc_cmake_version`
+            ;;
+          'nightly')
+            EXPECTED_CMAKE_VER='[0-9]+\.[0-9]+\.[0-9]{8}-g[0-9a-f]+'
             ;;
           \~*)
             # Drop initial ~
