@@ -7,6 +7,7 @@
 - [The **get-cmake** action installs as fast as possible your desired versions of CMake and Ninja](#the-get-cmake-action-installs-as-fast-as-possible-your-desired-versions-of-cmake-and-ninja)
   - [Quickstart](#quickstart)
     - [If you want to use  **latest stable** you can use this one-liner:](#if-you-want-to-use--latest-stable-you-can-use-this-one-liner)
+    - [If you want to use CMake nightly builds:](#if-you-want-to-use-cmake-nightly-builds)
     - [If you want to **pin** the workflow to **specific range of versions** of CMake and Ninja:](#if-you-want-to-pin-the-workflow-to-specific-range-of-versions-of-cmake-and-ninja)
     - [Outputs](#outputs)
   - [Action reference: all input/output parameters](#action-reference-all-inputoutput-parameters)
@@ -33,6 +34,7 @@ The desired version can be specified using [semantic versioning ranges](https://
 There are two kind of caches:
 - The cloud based [GitHub cache](https://www.npmjs.com/package/@actions/cache). Enabled by default, it can be disabled using the input `useCloudCache:false`. 
 - The local self-hosted runner cache, stored locally using [tool-cache](https://www.npmjs.com/package/@actions/tool-cache). Disabled by default, it can enabled with the input `useLocalCache:true`. 
+  CMake nightly builds bypass the local cache to avoid accumulating entries on persistent runners.
 
 
 Steps of `get-cmake`:
@@ -72,6 +74,23 @@ And there is a second option:
         cmakeVersion: latestrc      # <--= optional, use the latest release candidate (notice the 'rc' suffix).
         ninjaVersion: latest        # <--= optional, use the latest release (non candidate).
 ```
+
+<br>
+
+### If you want to use CMake nightly builds:
+```yaml
+  - uses: lukka/get-cmake@latest
+    with:
+      cmakeVersion: nightly
+      allowUnverifiedNightly: true
+```
+This installs the latest [CMake development build](https://cmake.org/download/#dev).
+If multiple builds for the same platform share a version and date, the action uses
+Kitware's `Last-Modified` timestamps to pick the newest instead of sorting by Git hash.
+Kitware's nightly directory does not currently list SHA-256 checksums. Set
+`allowUnverifiedNightly: true` to download directly from Kitware over HTTPS when no
+checksum is published. These installations bypass both caches. Ninja still uses
+`ninjaVersion` (default: `latest`); its checksum is always verified.
 
 <br>
 
@@ -119,8 +138,7 @@ Example usage:
 <br>
 
 ### Integrity verification
-Every downloaded archive is verified against the SHA-256 checksum stored in the [catalog of releases](./src/releases-catalog.ts), which is generated from the checksums published by the CMake and Ninja maintainers.
-If the checksum does not match, the archive is deleted and the action fails; if no checksum is known for the requested version, the archive is not downloaded at all.
+CMake releases and Ninja downloads are verified against the SHA-256 checksums in the [release catalog](./src/releases-catalog.ts). CMake nightlies use the checksum file if Kitware lists it alongside the archive. If a checksum is missing or does not match, the action fails. The only exception is a nightly without a listed checksum file when `allowUnverifiedNightly` is explicitly enabled.
 
 <br>
 
@@ -211,4 +229,3 @@ If your organization uses `get-cmake`, `run-cmake`, or `run-vcpkg` in revenue-ge
 All the content in this repository is licensed under the [MIT License](LICENSE.txt).
 
 Copyright (c) 2020-2021-2022-2023-2024-2025 Luca Cappa
-
