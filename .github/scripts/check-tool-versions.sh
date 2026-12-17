@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 4 ]]; then
+  echo "Usage: $0 <cmake-dir> <ninja-dir> <cmake-requested-ver> <ninja-requested-ver>"
+  exit 1
+fi
+
+CMAKE_DIR="$1"
+NINJA_DIR="$2"
+CMAKE_REQUESTED_VER="$3"
+NINJA_REQUESTED_VER="$4"
+
+if command -v cygpath >/dev/null 2>&1; then
+  CMAKE_DIR="$(cygpath -u "$CMAKE_DIR")"
+  NINJA_DIR="$(cygpath -u "$NINJA_DIR")"
+fi
+
+command -v cmake
+command -v ninja
+
+CMAKE_BIN="${CMAKE_DIR}/cmake"
+NINJA_BIN="${NINJA_DIR}/ninja"
+
+"${CMAKE_BIN}" --version
+"${NINJA_BIN}" --version
+
+CMAKE_VER="$("${CMAKE_BIN}" --version)"
+NINJA_VER="$("${NINJA_BIN}" --version)"
+
+case "${CMAKE_REQUESTED_VER}" in
+  ''|'latest')
+    EXPECTED_CMAKE_VER="$(tr -d '\r' < .latest_cmake_version)"
+    ;;
+  'latestrc')
+    EXPECTED_CMAKE_VER="$(tr -d '\r' < .latestrc_cmake_version)"
+    ;;
+  'nightly')
+    EXPECTED_CMAKE_VER='[0-9]+\.[0-9]+\.[0-9]{8}-g[0-9a-f]+'
+    ;;
+  \~*)
+    VER="${CMAKE_REQUESTED_VER:1}"
+    EXPECTED_CMAKE_VER="${VER%.*}"
+    ;;
+  \^*)
+    VER="${CMAKE_REQUESTED_VER:1}"
+    EXPECTED_CMAKE_VER="${VER%.*.*}"
+    ;;
+  *)
+    EXPECTED_CMAKE_VER="${CMAKE_REQUESTED_VER}"
+    ;;
+esac
+
+if ! [[ "${CMAKE_VER}" =~ cmake\ version\ ${EXPECTED_CMAKE_VER} ]]; then
+  echo "ASSERTION FAILED! Instead of '${EXPECTED_CMAKE_VER}', found:"
+  echo "${CMAKE_VER}"
+  exit 1
+fi
+
+case "${NINJA_REQUESTED_VER}" in
+  ''|'latest')
+    EXPECTED_NINJA_VER="$(tr -d '\r' < .latest_ninja_version)"
+    ;;
+  \~*)
+    VER="${NINJA_REQUESTED_VER:1}"
+    EXPECTED_NINJA_VER="${VER%.*}"
+    ;;
+  \^*)
+    VER="${NINJA_REQUESTED_VER:1}"
+    EXPECTED_NINJA_VER="${VER%.*.*}"
+    ;;
+  *)
+    EXPECTED_NINJA_VER="${NINJA_REQUESTED_VER}"
+    ;;
+esac
+
+if ! [[ "${NINJA_VER}" =~ ^${EXPECTED_NINJA_VER} ]]; then
+  echo "ASSERTION FAILED! Instead of '${EXPECTED_NINJA_VER}', found:"
+  echo "${NINJA_VER}"
+  exit 1
+fi
