@@ -1,20 +1,24 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 4 ]]; then
-  echo "Usage: $0 <cmake-dir> <ninja-dir> <cmake-requested-ver> <ninja-requested-ver>"
+if [[ $# -ne 2 ]]; then
+  echo "Usage: CMAKE_DIR=<dir> NINJA_DIR=<dir> $0 <cmake-requested-ver> <ninja-requested-ver>"
   exit 1
 fi
 
-CMAKE_DIR="$1"
-NINJA_DIR="$2"
-CMAKE_REQUESTED_VER="$3"
-NINJA_REQUESTED_VER="$4"
+: "${CMAKE_DIR:?CMAKE_DIR must be set}"
+: "${NINJA_DIR:?NINJA_DIR must be set}"
+
+CMAKE_REQUESTED_VER="$1"
+NINJA_REQUESTED_VER="$2"
 
 if command -v cygpath >/dev/null 2>&1; then
-  CMAKE_DIR="$(cygpath -u "$CMAKE_DIR")"
-  NINJA_DIR="$(cygpath -u "$NINJA_DIR")"
+  CMAKE_DIR="$(cygpath -u "${CMAKE_DIR}")"
+  NINJA_DIR="$(cygpath -u "${NINJA_DIR}")"
 fi
+
+CMAKE_DIR="${CMAKE_DIR%/}"
+NINJA_DIR="${NINJA_DIR%/}"
 
 command -v cmake
 command -v ninja

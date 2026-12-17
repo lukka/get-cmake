@@ -44,7 +44,10 @@ jobs:
         ninjaVersion: ''
     - name: Verify default (latest/latest)
       shell: bash
-      run: bash .github/scripts/check-tool-versions.sh "${{ steps.default_latest.outputs.cmake-path }}" "${{ steps.default_latest.outputs.ninja-path }}" "" ""
+      env:
+        CMAKE_DIR: ${{ steps.default_latest.outputs.cmake-path }}
+        NINJA_DIR: ${{ steps.default_latest.outputs.ninja-path }}
+      run: bash .github/scripts/check-tool-versions.sh "" ""
 
     - id: exact_3_22_6
       uses: ./
@@ -53,7 +56,10 @@ jobs:
         ninjaVersion: '1.11.1'
     - name: Verify 3.22.6 / 1.11.1
       shell: bash
-      run: bash .github/scripts/check-tool-versions.sh "${{ steps.exact_3_22_6.outputs.cmake-path }}" "${{ steps.exact_3_22_6.outputs.ninja-path }}" "3.22.6" "1.11.1"
+      env:
+        CMAKE_DIR: ${{ steps.exact_3_22_6.outputs.cmake-path }}
+        NINJA_DIR: ${{ steps.exact_3_22_6.outputs.ninja-path }}
+      run: bash .github/scripts/check-tool-versions.sh "3.22.6" "1.11.1"
 
     - id: rc_3_25_0_rc4
       uses: ./
@@ -62,7 +68,10 @@ jobs:
         ninjaVersion: 'latest'
     - name: Verify 3.25.0-rc4 / latest
       shell: bash
-      run: bash .github/scripts/check-tool-versions.sh "${{ steps.rc_3_25_0_rc4.outputs.cmake-path }}" "${{ steps.rc_3_25_0_rc4.outputs.ninja-path }}" "3.25.0-rc4" "latest"
+      env:
+        CMAKE_DIR: ${{ steps.rc_3_25_0_rc4.outputs.cmake-path }}
+        NINJA_DIR: ${{ steps.rc_3_25_0_rc4.outputs.ninja-path }}
+      run: bash .github/scripts/check-tool-versions.sh "3.25.0-rc4" "latest"
 
     - id: latest_tilde_ninja
       uses: ./
@@ -71,7 +80,10 @@ jobs:
         ninjaVersion: '~1.10.0'
     - name: Verify latest / ~1.10.0
       shell: bash
-      run: bash .github/scripts/check-tool-versions.sh "${{ steps.latest_tilde_ninja.outputs.cmake-path }}" "${{ steps.latest_tilde_ninja.outputs.ninja-path }}" "latest" "~1.10.0"
+      env:
+        CMAKE_DIR: ${{ steps.latest_tilde_ninja.outputs.cmake-path }}
+        NINJA_DIR: ${{ steps.latest_tilde_ninja.outputs.ninja-path }}
+      run: bash .github/scripts/check-tool-versions.sh "latest" "~1.10.0"
 
     - id: latestrc_caret_ninja
       uses: ./
@@ -80,7 +92,10 @@ jobs:
         ninjaVersion: '^1.11.0'
     - name: Verify latestrc / ^1.11.0
       shell: bash
-      run: bash .github/scripts/check-tool-versions.sh "${{ steps.latestrc_caret_ninja.outputs.cmake-path }}" "${{ steps.latestrc_caret_ninja.outputs.ninja-path }}" "latestrc" "^1.11.0"
+      env:
+        CMAKE_DIR: ${{ steps.latestrc_caret_ninja.outputs.cmake-path }}
+        NINJA_DIR: ${{ steps.latestrc_caret_ninja.outputs.ninja-path }}
+      run: bash .github/scripts/check-tool-versions.sh "latestrc" "^1.11.0"
 
     - id: nightly_latest
       uses: ./
@@ -90,7 +105,10 @@ jobs:
         allowUnverifiedNightly: true
     - name: Verify nightly / latest
       shell: bash
-      run: bash .github/scripts/check-tool-versions.sh "${{ steps.nightly_latest.outputs.cmake-path }}" "${{ steps.nightly_latest.outputs.ninja-path }}" "nightly" "latest"
+      env:
+        CMAKE_DIR: ${{ steps.nightly_latest.outputs.cmake-path }}
+        NINJA_DIR: ${{ steps.nightly_latest.outputs.ninja-path }}
+      run: bash .github/scripts/check-tool-versions.sh "nightly" "latest"
 
     - id: tilde_3_25
       uses: ./
@@ -99,7 +117,10 @@ jobs:
         ninjaVersion: ''
     - name: Verify ~3.25.0 / default
       shell: bash
-      run: bash .github/scripts/check-tool-versions.sh "${{ steps.tilde_3_25.outputs.cmake-path }}" "${{ steps.tilde_3_25.outputs.ninja-path }}" "~3.25.0" ""
+      env:
+        CMAKE_DIR: ${{ steps.tilde_3_25.outputs.cmake-path }}
+        NINJA_DIR: ${{ steps.tilde_3_25.outputs.ninja-path }}
+      run: bash .github/scripts/check-tool-versions.sh "~3.25.0" ""
 
     - id: caret_3_1_1
       uses: ./
@@ -108,7 +129,10 @@ jobs:
         ninjaVersion: ''
     - name: Verify ^3.1.1 / default
       shell: bash
-      run: bash .github/scripts/check-tool-versions.sh "${{ steps.caret_3_1_1.outputs.cmake-path }}" "${{ steps.caret_3_1_1.outputs.ninja-path }}" "^3.1.1" ""
+      env:
+        CMAKE_DIR: ${{ steps.caret_3_1_1.outputs.cmake-path }}
+        NINJA_DIR: ${{ steps.caret_3_1_1.outputs.ninja-path }}
+      run: bash .github/scripts/check-tool-versions.sh "^3.1.1" ""
 
     - id: tilde_3_0
       if: ${{ !inputs.experimental }}
@@ -119,4 +143,7 @@ jobs:
     - name: Verify ~3.0.0 / default
       if: ${{ !inputs.experimental }}
       shell: bash
-      run: bash .github/scripts/check-tool-versions.sh "${{ steps.tilde_3_0.outputs.cmake-path }}" "${{ steps.tilde_3_0.outputs.ninja-path }}" "~3.0.0" ""
+      env:
+        CMAKE_DIR: ${{ steps.tilde_3_0.outputs.cmake-path }}
+        NINJA_DIR: ${{ steps.tilde_3_0.outputs.ninja-path }}
+      run: bash .github/scripts/check-tool-versions.sh "~3.0.0" ""
