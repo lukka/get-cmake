@@ -56,7 +56,7 @@ jobs:
       contents: read
     uses: ./.github/workflows/build-test-tmpl.yml
     with:
-      runs-on: "['windows-latest', 'macos-15']"
+      runs-on: "['windows-latest', 'macos-15-intel']"
       generate-catalog: false
     secrets:
       token:
@@ -79,7 +79,7 @@ jobs:
     needs: build_and_test
     uses: ./.github/workflows/functional-tests-tmpl.yml
     with:
-      runs-on: "['ubuntu-latest', 'macos-15', 'windows-latest']"
+      runs-on: "['ubuntu-latest', 'macos-15-intel', 'windows-latest']"
     secrets:
       token:
         ${{ github.token }}
