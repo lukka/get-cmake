@@ -31,6 +31,18 @@ NINJA_BIN="${NINJA_DIR}/ninja"
 
 CMAKE_VER="$("${CMAKE_BIN}" --version)"
 NINJA_VER="$("${NINJA_BIN}" --version)"
+PATH_CMAKE_VER="$(cmake --version)"
+PATH_NINJA_VER="$(ninja --version)"
+
+if [[ "${PATH_CMAKE_VER}" != "${CMAKE_VER}" ]]; then
+  echo "ASSERTION FAILED! PATH-resolved cmake ('${PATH_CMAKE_VER}') does not match installed '${CMAKE_BIN}' ('${CMAKE_VER}')."
+  exit 1
+fi
+
+if [[ "${PATH_NINJA_VER}" != "${NINJA_VER}" ]]; then
+  echo "ASSERTION FAILED! PATH-resolved ninja ('${PATH_NINJA_VER}') does not match installed '${NINJA_BIN}' ('${NINJA_VER}')."
+  exit 1
+fi
 
 case "${CMAKE_REQUESTED_VER}" in
   ''|'latest')
