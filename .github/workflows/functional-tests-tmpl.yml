@@ -10,15 +10,13 @@ on:
         required: false
         type: boolean
         default: false
-      versions:
-        type: string
     secrets:
       token:
         required: true
 
 jobs:
   test_user_provided_versions:
-    name: '${{ matrix.os }}: functional test (${{ matrix.versions }})'
+    name: '${{ matrix.os }}: functional tests'
     runs-on: ${{ matrix.os }}
     # The job only checks the repository out and runs the action under test, so
     # read access to the contents is all its token ever needs.
@@ -29,7 +27,6 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJson(inputs.runs-on) }}
-        versions: ${{ fromJson(inputs.versions) }}
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
@@ -39,82 +36,114 @@ jobs:
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
       with:
         node-version: '24.x'
-    - uses: ./
-      name: validation test by running get-cmake with specific input
+
+    - id: default_latest
+      uses: ./
       with:
-        cmakeVersion: ${{ fromJSON(matrix.versions).cmake }}
-        ninjaVersion: ${{ fromJSON(matrix.versions).ninja }}
-        allowUnverifiedNightly: ${{ fromJSON(matrix.versions).cmake == 'nightly' }}
-    - name: CMake version check ${{ fromJSON(matrix.versions).cmake }}
-      env:
-        CMAKE_REQUESTED_VER: ${{ fromJSON(matrix.versions).cmake }}
-      run: |
-        which cmake
-        cmake --version
-        CMAKE_VER="$(cmake --version)"
-        case ${CMAKE_REQUESTED_VER} in
-          'latest')
-            EXPECTED_CMAKE_VER=`cat .latest_cmake_version`
-            ;;
-          'latestrc')
-            EXPECTED_CMAKE_VER=`cat .latestrc_cmake_version`
-            ;;
-          'nightly')
-            EXPECTED_CMAKE_VER='[0-9]+\.[0-9]+\.[0-9]{8}-g[0-9a-f]+'
-            ;;
-          \~*)
-            # Drop initial ~
-            CMAKE_REQUESTED_VER=${CMAKE_REQUESTED_VER:1}
-            # Drop ".patch"
-            EXPECTED_CMAKE_VER="${CMAKE_REQUESTED_VER%.*}"
-            ;;
-          \^*)
-            # Drop initial ^
-            CMAKE_REQUESTED_VER=${CMAKE_REQUESTED_VER:1}
-            # Drop ".minor.patch"
-            EXPECTED_CMAKE_VER="${CMAKE_REQUESTED_VER%.*.*}"
-            ;;
-          *)
-            # Expect the required version as is.
-            EXPECTED_CMAKE_VER="${CMAKE_REQUESTED_VER}"
-            ;;
-        esac
-        if ! [[ "$CMAKE_VER" =~ .*${EXPECTED_CMAKE_VER}.* ]]; then
-          echo "ASSERTION FAILED! Instead of '${EXPECTED_CMAKE_VER}', found: "
-          echo "$CMAKE_VER"
-          exit -1
-        fi
+        cmakeVersion: ''
+        ninjaVersion: ''
+    - name: Verify default (latest/latest)
       shell: bash
-    - name: ninja version check ${{ fromJSON(matrix.versions).ninja }}
       env:
-        NINJA_REQUESTED_VER: ${{ fromJSON(matrix.versions).ninja }}
-      run: |
-        which ninja
-        ninja --version
-        NINJA_VER="$(ninja --version)"
-        case ${NINJA_REQUESTED_VER} in
-          'latest')
-            EXPECTED_NINJA_VER=`cat .latest_ninja_version`
-            ;;
-          \~*)
-            # Drop initial ~
-            NINJA_REQUESTED_VER=${NINJA_REQUESTED_VER:1}
-            # Drop ".patch"
-            EXPECTED_NINJA_VER="${NINJA_REQUESTED_VER%.*}"
-            ;;
-          \^*)
-            # Drop initial ~
-            NINJA_REQUESTED_VER=${NINJA_REQUESTED_VER:1}
-            # Drop ".minor.patch"
-            EXPECTED_NINJA_VER="${NINJA_REQUESTED_VER%.*.*}"
-            ;;
-          *)
-            EXPECTED_NINJA_VER="${NINJA_REQUESTED_VER}"
-            ;;
-        esac
-        if ! [[ "$NINJA_VER" =~ .*${EXPECTED_NINJA_VER}.* ]]; then
-          echo "ASSERTION FAILED! Instead of '${EXPECTED_NINJA_VER}', found: "
-          echo "$NINJA_VER"
-          exit -1
-        fi
+        CMAKE_DIR: ${{ steps.default_latest.outputs.cmake-path }}
+        NINJA_DIR: ${{ steps.default_latest.outputs.ninja-path }}
+      run: bash .github/scripts/check-tool-versions.sh "" ""
+
+    - id: exact_3_22_6
+      uses: ./
+      with:
+        cmakeVersion: '3.22.6'
+        ninjaVersion: '1.11.1'
+    - name: Verify 3.22.6 / 1.11.1
       shell: bash
+      env:
+        CMAKE_DIR: ${{ steps.exact_3_22_6.outputs.cmake-path }}
+        NINJA_DIR: ${{ steps.exact_3_22_6.outputs.ninja-path }}
+      run: bash .github/scripts/check-tool-versions.sh "3.22.6" "1.11.1"
+
+    - id: rc_3_25_0_rc4
+      uses: ./
+      with:
+        cmakeVersion: '3.25.0-rc4'
+        ninjaVersion: 'latest'
+    - name: Verify 3.25.0-rc4 / latest
+      shell: bash
+      env:
+        CMAKE_DIR: ${{ steps.rc_3_25_0_rc4.outputs.cmake-path }}
+        NINJA_DIR: ${{ steps.rc_3_25_0_rc4.outputs.ninja-path }}
+      run: bash .github/scripts/check-tool-versions.sh "3.25.0-rc4" "latest"
+
+    - id: latest_tilde_ninja
+      uses: ./
+      with:
+        cmakeVersion: 'latest'
+        ninjaVersion: '~1.10.0'
+    - name: Verify latest / ~1.10.0
+      shell: bash
+      env:
+        CMAKE_DIR: ${{ steps.latest_tilde_ninja.outputs.cmake-path }}
+        NINJA_DIR: ${{ steps.latest_tilde_ninja.outputs.ninja-path }}
+      run: bash .github/scripts/check-tool-versions.sh "latest" "~1.10.0"
+
+    - id: latestrc_caret_ninja
+      uses: ./
+      with:
+        cmakeVersion: 'latestrc'
+        ninjaVersion: '^1.11.0'
+    - name: Verify latestrc / ^1.11.0
+      shell: bash
+      env:
+        CMAKE_DIR: ${{ steps.latestrc_caret_ninja.outputs.cmake-path }}
+        NINJA_DIR: ${{ steps.latestrc_caret_ninja.outputs.ninja-path }}
+      run: bash .github/scripts/check-tool-versions.sh "latestrc" "^1.11.0"
+
+    - id: nightly_latest
+      uses: ./
+      with:
+        cmakeVersion: 'nightly'
+        ninjaVersion: 'latest'
+        allowUnverifiedNightly: true
+    - name: Verify nightly / latest
+      shell: bash
+      env:
+        CMAKE_DIR: ${{ steps.nightly_latest.outputs.cmake-path }}
+        NINJA_DIR: ${{ steps.nightly_latest.outputs.ninja-path }}
+      run: bash .github/scripts/check-tool-versions.sh "nightly" "latest"
+
+    - id: tilde_3_25
+      uses: ./
+      with:
+        cmakeVersion: '~3.25.0'
+        ninjaVersion: ''
+    - name: Verify ~3.25.0 / default
+      shell: bash
+      env:
+        CMAKE_DIR: ${{ steps.tilde_3_25.outputs.cmake-path }}
+        NINJA_DIR: ${{ steps.tilde_3_25.outputs.ninja-path }}
+      run: bash .github/scripts/check-tool-versions.sh "~3.25.0" ""
+
+    - id: caret_3_1_1
+      uses: ./
+      with:
+        cmakeVersion: '^3.1.1'
+        ninjaVersion: ''
+    - name: Verify ^3.1.1 / default
+      shell: bash
+      env:
+        CMAKE_DIR: ${{ steps.caret_3_1_1.outputs.cmake-path }}
+        NINJA_DIR: ${{ steps.caret_3_1_1.outputs.ninja-path }}
+      run: bash .github/scripts/check-tool-versions.sh "^3.1.1" ""
+
+    - id: tilde_3_0
+      if: ${{ !inputs.experimental }}
+      uses: ./
+      with:
+        cmakeVersion: '~3.0.0'
+        ninjaVersion: ''
+    - name: Verify ~3.0.0 / default
+      if: ${{ !inputs.experimental }}
+      shell: bash
+      env:
+        CMAKE_DIR: ${{ steps.tilde_3_0.outputs.cmake-path }}
+        NINJA_DIR: ${{ steps.tilde_3_0.outputs.ninja-path }}
+      run: bash .github/scripts/check-tool-versions.sh "~3.0.0" ""
