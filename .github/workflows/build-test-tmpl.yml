@@ -108,6 +108,8 @@ jobs:
         if (( ${#NEW_VERSIONS[@]} )); then
           NEW_VERSIONS_TEXT=$(IFS=,; echo "${NEW_VERSIONS[*]}")
           echo "NEW_VERSIONS=${NEW_VERSIONS_TEXT}" >> "$GITHUB_ENV"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -u
           git commit -m "New tool version(s): $NEW_VERSIONS_TEXT"
           echo "createpr=true" >> $GITHUB_OUTPUT
